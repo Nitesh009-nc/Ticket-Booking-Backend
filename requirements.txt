@@ -1,0 +1,13 @@
+
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+sqlalchemy[asyncio]
+asyncpg
+alembic
+redis
+arq
+PyJWT
+argon2-cffi
+structlog
