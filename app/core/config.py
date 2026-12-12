@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 
 from pydantic import Field
@@ -14,7 +13,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "Ticket Booking API"
+    APP_NAME: str = "EventFlow API"
     APP_ENV: str = "development"
     DEBUG: bool = False
 
@@ -30,7 +29,12 @@ class Settings(BaseSettings):
 
     RATE_LIMIT_RESERVE_PER_MINUTE: int = 5
     EXPIRY_JOB_INTERVAL_SECONDS: int = 30
+    EXPIRY_BATCH_SIZE: int = 100
     CACHE_TTL_SECONDS: int = 60
+    IDEMPOTENCY_TTL_HOURS: int = 24
+
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
 
     RESERVATION_USE_ROW_LOCK: bool = False
 

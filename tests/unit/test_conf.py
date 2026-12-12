@@ -1,4 +1,3 @@
-
 from app.core.config import Settings
 
 
@@ -17,7 +16,8 @@ def test_cors_origins_are_parsed():
     ]
 
 
-def test_default_reservation_configuration():
+def test_default_reservation_configuration(monkeypatch):
+    monkeypatch.delenv("APP_NAME", raising=False)
     settings = Settings(
         _env_file=None,
         DATABASE_URL="postgresql+asyncpg://app:app@localhost/tickets",
@@ -25,6 +25,8 @@ def test_default_reservation_configuration():
         JWT_SECRET="x" * 48,
     )
 
+    assert settings.APP_NAME == "EventFlow API"
     assert settings.RESERVATION_HOLD_MINUTES == 10
     assert settings.MAX_TICKETS_PER_RESERVATION == 10
     assert settings.RESERVATION_USE_ROW_LOCK is False
+    assert settings.IDEMPOTENCY_TTL_HOURS == 24

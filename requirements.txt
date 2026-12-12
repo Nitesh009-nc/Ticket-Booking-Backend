@@ -1,13 +1,11 @@
-
 fastapi
 uvicorn[standard]
 pydantic
 pydantic-settings
-sqlalchemy[asyncio]
+sqlalchemy[asyncio]>=2.0,<2.1
 asyncpg
 alembic
 redis
-arq
 PyJWT
 argon2-cffi
 structlog

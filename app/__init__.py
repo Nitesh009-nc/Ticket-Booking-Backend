@@ -1,1 +1,1 @@
-"""Ticket booking application package."""
+"""EventFlow ticketing application package."""
