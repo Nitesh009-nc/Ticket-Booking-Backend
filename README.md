@@ -1,6 +1,6 @@
 # EventFlow
 
-**EventFlow** is a backend-only event ticketing API built with **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.0 (async)**, **Redis**, and **Alembic**.
+**EventFlow** is a backend-only event ticketing API built with **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.0 (async)**, and **Redis**.
 
 It is designed around the hard parts of ticketing: preventing oversells under concurrent load, making retries safe with idempotency keys, holding inventory for a limited time while a customer pays, and automatically releasing inventory when a hold expires.
 
@@ -19,7 +19,7 @@ It is designed around the hard parts of ticketing: preventing oversells under co
 - [API overview](#api-overview)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
-- [Database migrations](#database-migrations)
+- [Database schema](#database-schema)
 - [Testing](#testing)
 - [Load testing](#load-testing)
 - [Error format](#error-format)
@@ -35,8 +35,8 @@ It is designed around the hard parts of ticketing: preventing oversells under co
 - **Time-boxed holds** with automatic expiry and inventory restoration.
 - **JWT authentication** with Argon2 password hashing and role-based access control.
 - **Redis-backed** event caching and per-user reservation rate limiting.
-- **Async SQLAlchemy 2.0** models, migrations with Alembic, and a full test suite including concurrency tests.
-- **Docker Compose** stack that runs migrations on startup, plus GitHub Actions CI and a Locust load profile.
+- **Async SQLAlchemy 2.0** models, schema created automatically on startup, and a full test suite including concurrency tests.
+- **Docker Compose** stack that creates the schema on startup, plus GitHub Actions CI and a Locust load profile.
 
 ---
 
@@ -204,7 +204,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-The API container runs `alembic upgrade head` before starting Uvicorn. Check readiness:
+The API creates any missing tables automatically on startup. Check readiness:
 
 ```bash
 curl http://localhost:8000/api/v1/health
@@ -235,8 +235,7 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 
 cp .env.example .env             # point DATABASE_URL/REDIS_URL at your services
-alembic upgrade head
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload    # tables are created on startup
 ```
 
 For a quick end-to-end flow:
@@ -280,16 +279,22 @@ All settings are environment variables (see `.env.example`).
 
 ---
 
-## Database migrations
+## Database schema
+
+The application creates any missing tables at startup from the SQLAlchemy models
+(`Base.metadata.create_all`), so there is no migration command to run. A plain SQL
+reference of the same schema lives in [`docs/schema.sql`](docs/schema.sql).
+
+`create_all` only creates missing tables; it does not alter existing ones. During
+development, reset the database after changing a model:
 
 ```bash
-alembic upgrade head       # apply migrations
-alembic downgrade -1       # roll back one revision
-alembic current            # show current revision
-alembic revision --autogenerate -m "message"
+docker compose down -v    # drop the data volume
+docker compose up -d      # recreate the schema on startup
 ```
 
-The initial migration (`0001_initial`) creates users, events, ticket tiers, reservations, payments, and idempotency keys, including indexes, unique constraints, and check constraints. The Docker image applies it automatically on startup.
+For production you would reintroduce versioned migrations (for example Alembic) so
+schema changes can be applied to an existing database without dropping data.
 
 ---
 
@@ -302,7 +307,10 @@ pytest tests/integration -q
 pytest tests/concurrency -q
 ruff check .
 
-make test-docker           # full suite inside the API container
+# full suite inside the API container (see Windows note below)
+docker compose up -d db redis
+docker compose run --rm --no-deps api \
+  sh -c "pip install -q -r requirements-dev.txt && pytest -q"
 ```
 
 Coverage areas:
@@ -368,7 +376,7 @@ app/
 ├── schemas/                 # Pydantic request/response models
 ├── services/                # Business logic and transactions
 └── workers/                 # Reservation expiry loop and admin stats
-alembic/                     # Async Alembic environment and migrations
+docs/                        # Plain SQL schema reference
 locust/                      # Load-test profile
 scripts/                     # Seed and utility scripts
 tests/
@@ -382,7 +390,7 @@ tests/
 ## Design notes
 
 - **Why hold inventory at reservation time?** It prevents the classic race where many customers pass a "tickets available" check, pay, and only then discover the event is sold out.
-- **Why a portable enum representation?** Enums are stored as non-native strings with check constraints, keeping migrations predictable and avoiding PostgreSQL type churn.
+- **Why a portable enum representation?** Enums are stored as non-native strings with check constraints, keeping the schema predictable and avoiding PostgreSQL type churn.
 - **Why in-process expiry?** It keeps local development and single-instance deployments simple. The sweep uses `SKIP LOCKED`, so it remains safe when scaled horizontally, and the loop can be moved to a dedicated worker without code changes.
 - **Why idempotency keys in the database?** The unique constraint provides the serialization point; Redis alone cannot guarantee exactly-once side effects across a transaction boundary.
 - **Cache staleness:** event listings are cached for `CACHE_TTL_SECONDS`. The `available_quantity` shown there can lag live inventory by at most that TTL, but reservation creation always checks and updates the database atomically, so a stale listing can never cause an oversell.

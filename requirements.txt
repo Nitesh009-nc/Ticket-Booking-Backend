@@ -4,7 +4,6 @@ pydantic
 pydantic-settings
 sqlalchemy[asyncio]>=2.0,<2.1
 asyncpg
-alembic
 redis
 PyJWT
 argon2-cffi

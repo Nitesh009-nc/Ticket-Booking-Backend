@@ -9,6 +9,7 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+import app.models  # noqa: F401  (register tables on Base.metadata)
 from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.events import router as events_router
@@ -19,6 +20,7 @@ from app.api.v1.tiers import router as tiers_router
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
+from app.db.base import Base
 from app.db.session import engine
 from app.workers.expiry import expiry_loop
 
@@ -29,6 +31,11 @@ logger = structlog.get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application resources during startup and shutdown."""
+
+    # Create any missing tables from the SQLAlchemy models. Existing tables are
+    # left untouched; see docs/schema.sql for the schema reference.
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
 
     app.state.redis = redis.from_url(
         settings.REDIS_URL,

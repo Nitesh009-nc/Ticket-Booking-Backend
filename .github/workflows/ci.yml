@@ -53,8 +53,5 @@ jobs:
       - name: Lint
         run: ruff check .
 
-      - name: Verify migration
-        run: alembic upgrade head
-
       - name: Run tests
         run: pytest -q
